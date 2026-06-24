@@ -222,6 +222,7 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
     </div>
     <div class="vtog">
       <div class="vbtn active" id="ver-15" onclick="setVer('15')">⚡ 15 min</div>
+      <div class="vbtn" id="ver-30" onclick="setVer('30')">🔥 30 min</div>
       <div class="vbtn" id="ver-40" onclick="setVer('40')">💪 40 min</div>
     </div>
     <button class="start-btn" onclick="startWorkout()">Empezar →</button>
@@ -331,6 +332,7 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
   <div class="sec-ttl">Esta semana</div>
   <div class="week-grid" id="week-grid"></div>
   <button class="run-add-btn" onclick="showRunModal()">🏃 Añadir carrera o running</button>
+  <button class="run-add-btn" style="margin-top:6px" onclick="showGymModal()">🏋️ Añadir sesión de gym</button>
   <div class="sec-ttl">Fase actual</div>
   <div id="fase-detail"></div>
   <div class="sec-ttl">Historial</div>
@@ -375,7 +377,43 @@ html,body{height:100%;background:var(--bg);font-family:-apple-system,BlinkMacSys
   </div>
 </div>
 
-<!-- MODAL RUNNING -->
+<!-- MODAL GYM -->
+<div class="modal-bg" id="gym-modal">
+  <div class="modal" style="max-height:85dvh;overflow-y:auto">
+    <div class="modal-title">🏋️ Sesión de gym</div>
+    <div class="modal-sub">Anota lo que has hecho hoy en el gimnasio.</div>
+    <div class="inp-row">
+      <div class="inp-label">Parte trabajada</div>
+      <div class="rest-opts" style="flex-wrap:wrap;gap:6px;margin-top:4px" id="gym-part-opts">
+        <div class="ropt active" onclick="setGymPart(this,'Pecho')">Pecho</div>
+        <div class="ropt" onclick="setGymPart(this,'Espalda')">Espalda</div>
+        <div class="ropt" onclick="setGymPart(this,'Pierna')">Pierna</div>
+        <div class="ropt" onclick="setGymPart(this,'Hombros')">Hombros</div>
+        <div class="ropt" onclick="setGymPart(this,'Bíceps/Tríceps')">Bíceps/Tríceps</div>
+        <div class="ropt" onclick="setGymPart(this,'Full Body')">Full Body</div>
+      </div>
+    </div>
+    <div class="inp-row"><div class="inp-label">Duración (minutos)</div><input class="inp" type="number" id="gym-min" placeholder="45"></div>
+    <div class="inp-row">
+      <div class="inp-label">Ejercicios destacados (opcional)</div>
+      <input class="inp" type="text" id="gym-ex1" placeholder="Ej: Press banca 3×8 con 40kg" style="margin-bottom:6px">
+      <input class="inp" type="text" id="gym-ex2" placeholder="Ej: Jalón al pecho 3×10">
+      <input class="inp" type="text" id="gym-ex3" placeholder="Ej: Fondos con lastre">
+    </div>
+    <div class="inp-row">
+      <div class="inp-label">Sensación general</div>
+      <div class="rest-opts" style="margin-top:4px" id="gym-feel-opts">
+        <div class="ropt" onclick="setGymFeel(this,'😌 Fácil')">😌 Fácil</div>
+        <div class="ropt active" onclick="setGymFeel(this,'💪 Bien')">💪 Bien</div>
+        <div class="ropt" onclick="setGymFeel(this,'🔥 Duro')">🔥 Duro</div>
+      </div>
+    </div>
+    <div class="modal-btns" style="margin-top:8px">
+      <button class="mbtn" style="background:var(--lime);color:#0f0f0f" onclick="saveGym()">Guardar sesión</button>
+      <button class="mbtn neutral" onclick="hideModal('gym-modal')">Cancelar</button>
+    </div>
+  </div>
+</div>
 <div class="modal-bg" id="run-modal">
   <div class="modal">
     <div class="modal-title">🏃 Añadir carrera</div>
@@ -592,7 +630,7 @@ const FASES=[
 ];
 
 // ─── STATE ────────────────────────────────────────────────────────────────────
-let selDay=null,selVer='15',selRest=15,pickerOpen=false;
+let selDay=null,selVer='15',selRest=60,pickerOpen=false;
 let gymLog=load('gymLog')||[];
 let runLog=load('runLog')||[];
 let weekStart=load('gymWeekStart')||null;
@@ -664,32 +702,28 @@ function renderHoy(){
 
 function togglePicker(){pickerOpen=!pickerOpen;document.getElementById('picker').classList.toggle('open',pickerOpen)}
 function pickDay(k){selDay=DD.find(d=>d.key===k);pickerOpen=false;document.getElementById('picker').classList.remove('open');renderHoy()}
-function setVer(v){selVer=v;document.getElementById('ver-15').classList.toggle('active',v==='15');document.getElementById('ver-40').classList.toggle('active',v==='40')}
+function setVer(v){selVer=v;['15','30','40'].forEach(x=>document.getElementById('ver-'+x).classList.toggle('active',v===x))}
 function setRest(s){selRest=s;document.getElementById('rest-opts').innerHTML=REST_OPTS.map(r=>`<div class="ropt ${r===selRest?'active':''}" onclick="setRest(${r})">${r}s</div>`).join('')}
 
 // ─── START WORKOUT ────────────────────────────────────────────────────────────
 function startWorkout(){
   const day=selDay,ver=selVer;
-  const exs=ver==='15'?day.v15:day.v40;
-  session={day,ver,exercises:exs,restTime:selRest,rounds:day.rounds15,exIdx:0,serie:0};
+  const exs=ver==='40'?day.v40:day.v15;
+  const rounds=ver==='15'?day.rounds15:ver==='30'?day.rounds15+1:1;
+  session={day,ver,exercises:exs,restTime:selRest,rounds,exIdx:0,serie:0};
   if(!weekStart){weekStart=today();save('gymWeekStart',weekStart)}
-  // go to entrena
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tb').forEach(b=>b.classList.remove('active'));
   document.getElementById('panel-entrena').classList.add('active');
   document.querySelectorAll('.tb')[1].classList.add('active');
   document.getElementById('w-idle').style.display='none';
   document.getElementById('w-active').classList.add('show');
-  // show pre-screen
   document.getElementById('pre-screen').classList.remove('hide');
   document.getElementById('ex-body').style.display='none';
-  document.getElementById('pre-title').textContent=day.emoji+' '+day.name+(ver==='15'?' · 15 min':' · 40 min');
-  // equipment list
-  const eql=document.getElementById('pre-eq-list');
-  eql.innerHTML=day.equipment.map(e=>`<li>✓ ${e}</li>`).join('');
-  // exercise preview
-  const pv=document.getElementById('pre-ex-preview');
-  pv.innerHTML=exs.map((e,i)=>`<div class="pre-ex-item"><span style="color:var(--lime);font-weight:700">${i+1}</span><div><strong>${e.name}</strong>${ver==='15'?` · ${e.duration}s`:(e.sets?` · ${e.sets}×${e.reps}`:'')}<div style="font-size:11px;color:var(--muted);margin-top:1px">${e.material}</div></div></div>`).join('');
+  const verLabel={15:' · 15 min',30:' · 30 min',40:' · 40 min'}[ver];
+  document.getElementById('pre-title').textContent=day.emoji+' '+day.name+verLabel;
+  document.getElementById('pre-eq-list').innerHTML=day.equipment.map(e=>`<li>✓ ${e}</li>`).join('');
+  document.getElementById('pre-ex-preview').innerHTML=exs.map((e,i)=>`<div class="pre-ex-item"><span style="color:var(--lime);font-weight:700">${i+1}</span><div><strong>${e.name}</strong>${ver!=='40'?` · ${e.duration}s`:(e.sets?` · ${e.sets}×${e.reps}`:'')}<div style="font-size:11px;color:var(--muted);margin-top:1px">${e.material}</div></div></div>`).join('');
 }
 
 function beginSession(){
@@ -771,48 +805,57 @@ function checkNext(){
       document.getElementById('ex-detail').textContent=`Serie ${curSerie+1}/${setsTotal} · ${ex.reps} · ${ex.tip}`;
       document.getElementById('t-lbl').textContent=`Serie ${curSerie+1}/${setsTotal}`;
       renderDots();
-      doRest(session.restTime,ex.name+` — serie ${curSerie+1}/${setsTotal}`,ex.rest_pos,curExIdx,curSerie);
+      // same exercise next serie — show its rest_pos
+      doRest(session.restTime,ex,curExIdx,curSerie,true);
     }else{
       curExIdx++;curSerie=0;
       if(curExIdx>=session.exercises.length)endWorkout();
-      else doRest(session.restTime,session.exercises[curExIdx].name,session.exercises[curExIdx-1].rest_pos,curExIdx,0);
+      else doRest(session.restTime,session.exercises[curExIdx],curExIdx,0,false);
     }
   }else{
-    const prevEx=session.exercises[curExIdx];
     curExIdx++;
     if(curExIdx>=session.exercises.length){curExIdx=0;curSerie++;if(curSerie>=session.rounds){endWorkout();return}}
-    doRest(session.restTime,session.exercises[curExIdx].name,prevEx.rest_pos,curExIdx,curSerie);
+    doRest(session.restTime,session.exercises[curExIdx],curExIdx,curSerie,false);
   }
 }
 
-function doRest(secs,nextName,pos,nextIdx,nextSerie){
+function doRest(secs,nextEx,nextIdx,nextSerie,sameEx){
   isResting=true;timerSec=secs;totalSec=secs;
   document.getElementById('t-zone').style.display='none';
   document.getElementById('rest-scr').classList.add('show');
   document.getElementById('rest-dig').textContent=fmt(timerSec);
-  document.getElementById('rest-pos-text').textContent=pos||'De pie, respira.';
+  // show NEXT exercise rest_pos and info
+  document.getElementById('rest-pos-text').textContent=nextEx.rest_pos||'De pie, respira y prepárate.';
+  // next exercise info box — update upcoming list header to show next ex details
   updateRestArc(timerSec,totalSec);
-  // upcoming
   const upEl=document.getElementById('upcoming-list');
   const exs=session.exercises;
+  const is40=session.ver==='40';
+  // prepend next exercise detail card
+  const nextDetail=`<div style="background:rgba(200,241,53,.06);border:1px solid rgba(200,241,53,.2);border-radius:8px;padding:10px 12px;margin-bottom:8px">
+    <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--lime);margin-bottom:4px">Siguiente ejercicio</div>
+    <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:3px">${nextEx.name}</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:3px">${is40&&nextEx.sets?`${nextEx.sets} series × ${nextEx.reps}`:`${nextEx.duration}s`} · ${nextEx.material}</div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.4">${nextEx.tip.slice(0,80)}${nextEx.tip.length>80?'…':''}</div>
+  </div>`;
   let items='';
-  if(session.ver==='15'){
+  if(!is40){
     for(let i=0;i<exs.length;i++){
-      const isDone=i<nextIdx&&nextSerie===curSerie||nextSerie>curSerie&&i<nextIdx;
       const isNext=i===nextIdx;
-      items+=`<div class="ru-item ${isNext?'next':isDone?'done-ex':''}">${isNext?'→ ':''}<strong>${exs[i].name}</strong> · ${exs[i].duration}s</div>`;
+      const isDone=i<nextIdx;
+      if(!isNext)items+=`<div class="ru-item ${isDone?'done-ex':''}">${exs[i].name} · ${exs[i].duration}s</div>`;
     }
   }else{
     for(let i=0;i<exs.length;i++){
-      const isDone=i<nextIdx;const isNext=i===nextIdx;
-      items+=`<div class="ru-item ${isNext?'next':isDone?'done-ex':''}">${isNext?'→ ':''}<strong>${exs[i].name}</strong>${exs[i].sets?` · ${exs[i].sets}×${exs[i].reps}`:''}</div>`;
+      const isNext=i===nextIdx;
+      const isDone=i<nextIdx;
+      if(!isNext)items+=`<div class="ru-item ${isDone?'done-ex':''}">${exs[i].name}${exs[i].sets?` · ${exs[i].sets}×${exs[i].reps}`:''}</div>`;
     }
   }
-  upEl.innerHTML=items;
-  // time info
+  upEl.innerHTML=nextDetail+(items?`<div class="ru-label" style="margin-top:8px">Resto de la sesión</div>${items}`:'');
   const elapsed=Math.round((Date.now()-sessionStartTime)/1000);
   const elMin=Math.floor(elapsed/60);
-  document.getElementById('rest-time-info').textContent=`Llevas ${elMin} min · Siguiente: ${nextName}`;
+  document.getElementById('rest-time-info').textContent=`Llevas ${elMin} min`;
   clearInterval(timer);timer=setInterval(tick,1000);
 }
 
@@ -890,7 +933,28 @@ function showAbandonModal(){document.getElementById('abandon-modal').classList.a
 function hideModal(id){document.getElementById(id).classList.remove('show')}
 function confirmAbandon(){hideModal('abandon-modal');clearInterval(timer);releaseWakeLock();session=null;document.getElementById('w-idle').style.display='block';document.getElementById('w-active').classList.remove('show')}
 
-function showRunModal(){document.getElementById('run-modal').classList.add('show');document.getElementById('run-min').value='';document.getElementById('run-km').value='';runType='run';setRunType('run')}
+let gymModalPart='Pecho',gymModalFeel='💪 Bien';
+function showGymModal(){
+  document.getElementById('gym-modal').classList.add('show');
+  document.getElementById('gym-min').value='';
+  document.getElementById('gym-ex1').value='';
+  document.getElementById('gym-ex2').value='';
+  document.getElementById('gym-ex3').value='';
+  gymModalPart='Pecho';gymModalFeel='💪 Bien';
+  document.querySelectorAll('#gym-part-opts .ropt').forEach((el,i)=>el.classList.toggle('active',i===0));
+  document.querySelectorAll('#gym-feel-opts .ropt').forEach((el,i)=>el.classList.toggle('active',i===1));
+}
+function setGymPart(el,part){gymModalPart=part;document.querySelectorAll('#gym-part-opts .ropt').forEach(e=>e.classList.remove('active'));el.classList.add('active')}
+function setGymFeel(el,feel){gymModalFeel=feel;document.querySelectorAll('#gym-feel-opts .ropt').forEach(e=>e.classList.remove('active'));el.classList.add('active')}
+function saveGym(){
+  const min=parseInt(document.getElementById('gym-min').value)||0;
+  if(!min){document.getElementById('gym-min').focus();return;}
+  const exs=[document.getElementById('gym-ex1').value,document.getElementById('gym-ex2').value,document.getElementById('gym-ex3').value].filter(Boolean);
+  gymLog.push({date:today(),cat:'gym-real',part:gymModalPart,min,exercises:exs,feel:gymModalFeel});
+  save('gymLog',gymLog);
+  hideModal('gym-modal');
+  renderProgreso();
+}
 function setRunType(t){runType=t;document.getElementById('rtype-run').classList.toggle('active',t==='run');document.getElementById('rtype-walk').classList.toggle('active',t==='walk')}
 function saveRun(){
   const min=parseInt(document.getElementById('run-min').value)||0;
@@ -937,14 +1001,28 @@ function renderProgreso(){
   // run stats
   const runSection=runLog.length?`<div class="sec-ttl" style="margin-top:0">Running esta semana</div><div class="card" style="margin-bottom:12px"><div style="font-size:13px;color:var(--muted)">${run7.length} sesiones · ${kmWeek} km · 9 km andando/día (actividad base ✓)</div></div>`:'<div style="font-size:13px;color:var(--muted);padding:8px 0 4px">Los 9 km andando al día son tu actividad base — suman y protegen el tránsito intestinal. 👍</div>';
   // log
-  const typeColors={pierna:'#a78bfa',upper:'#60a5fa',full:'#C8F135',cardio:'#FF6B35',run:'#34d399'};
-  const allLog=[...gymLog.map(l=>({...l,cat:'gym'})),...runLog.map(r=>({...r,cat:'run'}))].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15);
+  const typeColors={pierna:'#a78bfa',upper:'#60a5fa',full:'#C8F135',cardio:'#FF6B35',run:'#34d399','gym-real':'#fbbf24'};
+  const allLog=[
+    ...gymLog.map(l=>({...l,cat:l.cat||'gym'})),
+    ...runLog.map(r=>({...r,cat:'run'}))
+  ].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15);
   const logHtml=allLog.length?allLog.map(l=>{
     const d=DD.find(x=>x.key===l.type);
-    const isRun=l.cat==='run';
-    const label=isRun?(l.type==='run'?'🏃 Running':'🚶 Caminata'):d?d.emoji+' '+d.name:l.type;
-    const detail=isRun?`${l.min} min${l.km?' · '+l.km+' km':''}`:Math.floor((l.duration||0)/60)+' min · '+(l.ver==='15'?'15 min':'40 min');
-    return`<div class="log-item"><div class="li-left"><div>${label}</div><div class="li-date">${l.date} · ${detail}</div></div><span class="li-badge" style="background:${(typeColors[l.type]||'#555')}22;color:${typeColors[l.type]||'#888'}">✓</span></div>`;
+    let label,detail,color;
+    if(l.cat==='gym-real'){
+      label=`🏋️ Gym · ${l.part}`;
+      detail=`${l.min} min · ${l.feel}${l.exercises?.length?' · '+l.exercises[0]:''}`;
+      color='#fbbf24';
+    } else if(l.cat==='run'){
+      label=l.type==='run'?'🏃 Running':'🚶 Caminata';
+      detail=`${l.min} min${l.km?' · '+l.km+' km':''}`;
+      color='#34d399';
+    } else {
+      label=d?d.emoji+' '+d.name:l.type;
+      detail=Math.floor((l.duration||0)/60)+' min · '+(l.ver==='15'?'15 min':l.ver==='30'?'30 min':'40 min');
+      color=typeColors[l.type]||'#888';
+    }
+    return`<div class="log-item"><div class="li-left"><div>${label}</div><div class="li-date">${l.date} · ${detail}</div></div><span class="li-badge" style="background:${color}22;color:${color}">✓</span></div>`;
   }).join(''):'<div class="empty">Todavía no hay sesiones registradas.<br>Completa tu primera sesión para verla aquí.</div>';
   document.getElementById('log-list').innerHTML=runSection+logHtml;
 }
